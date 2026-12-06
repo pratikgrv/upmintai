@@ -1,0 +1,65 @@
+name: upmintai Pipeline
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Run 35-day historical backfill"
+        type: boolean
+        default: false
+      run_report:
+        description: "Force regenerate today's Daily Brief"
+        type: boolean
+        default: false
+
+jobs:
+  ingest-and-analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_URL_POOLED: ${{ secrets.DATABASE_URL_POOLED }}
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      COINGECKO_PLAN: analyst
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: gemini-2.5-flash
+      SOLANA_RPC_URL: https://api.mainnet-beta.solana.com
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Ingest Solana assets and DEX pools
+        run: |
+          if [ "${{ inputs.backfill }}" = "true" ]; then
+            pnpm ingest --backfill
+          else
+            pnpm ingest
+          fi
+
+      - name: Run deterministic detectors and AI explanations
+        run: pnpm analyze
+
+      - name: Generate Daily Brief (00:00-00:35 UTC or manual trigger)
+        run: |
+          HOUR_UTC=$(date -u +%H)
+          MIN_UTC=$(date -u +%M)
+          if [ "${{ inputs.run_report }}" = "true" ] || { [ "$HOUR_UTC" = "00" ] && [ "$MIN_UTC" -lt 35 ]; }; then
+            pnpm report
+          else
+            echo "Skipping daily report outside 00:00 UTC window."
+          fi
