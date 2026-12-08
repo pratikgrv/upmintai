@@ -5,6 +5,8 @@ import type {
   ConfidenceLevel,
   DetectorType,
   FeedSignalItem,
+  OutcomeVerdict,
+  OutcomeWindow,
   QualityTag,
   ReportDetail,
   SubjectType,
@@ -61,6 +63,34 @@ async function loadReport(reportRow: typeof schema.reports.$inferSelect): Promis
     }));
   }
 
+  // Recent graded outcomes for Track Record Check-In
+  const recentOutcomeRows = await db
+    .select({
+      outcome: schema.signalOutcomes,
+      signal: schema.detectedSignals,
+      slug: schema.investigations.slug,
+    })
+    .from(schema.signalOutcomes)
+    .innerJoin(
+      schema.detectedSignals,
+      eq(schema.signalOutcomes.signalId, schema.detectedSignals.id),
+    )
+    .innerJoin(
+      schema.investigations,
+      eq(schema.detectedSignals.id, schema.investigations.signalId),
+    )
+    .orderBy(desc(schema.signalOutcomes.evaluatedAt))
+    .limit(12);
+
+  let confirmedCount = 0;
+  let mixedCount = 0;
+  let invalidatedCount = 0;
+  for (const r of recentOutcomeRows) {
+    if (r.outcome.verdict === "confirmed") confirmedCount += 1;
+    else if (r.outcome.verdict === "mixed") mixedCount += 1;
+    else invalidatedCount += 1;
+  }
+
   return {
     reportDate: reportRow.reportDate,
     headline: reportRow.headline,
@@ -77,6 +107,21 @@ async function loadReport(reportRow: typeof schema.reports.$inferSelect): Promis
       linkedSignalIds: s.linkedSignalIdsJson,
     })),
     linkedSignals,
+    trackRecordCheckIn: {
+      totalGraded: recentOutcomeRows.length,
+      confirmedCount,
+      mixedCount,
+      invalidatedCount,
+      recentOutcomes: recentOutcomeRows.slice(0, 6).map((r) => ({
+        slug: r.slug,
+        title: r.signal.title,
+        plainLabel: r.signal.plainLabel,
+        window: r.outcome.window as OutcomeWindow,
+        verdict: r.outcome.verdict as OutcomeVerdict,
+        excessReturnPct: r.outcome.excessReturnPct,
+        liquidityRetentionPct: r.outcome.liquidityRetentionPct,
+      })),
+    },
     generatedAt: reportRow.generatedAt.toISOString(),
   };
 }

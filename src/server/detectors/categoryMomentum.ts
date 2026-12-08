@@ -184,6 +184,18 @@ export async function detectCategoryMomentum(): Promise<CategoryDetectionOutput>
           { label: "Top 3 Share", value: `${top3Pct}%` },
         ],
         sparkline7d: [...trailing7d.slice(-6), totalVol24h],
+        hypothesisText: isBroad
+          ? `${cat.name} shows broad participation (Top 3 = ${top3Pct}%); if rotation continues, sector volume and constituent tokens should outperform SOL over 24h–7d.`
+          : `${cat.name} volume is concentrated in Top 3 tokens (${top3Pct}%); watch whether smaller tokens catch up or activity fades once leaders cool.`,
+        benchmarkType: "sol",
+        entryMetrics: {
+          entryPriceUsd: null,
+          entrySolPriceUsd: solLatest?.priceUsd ?? null,
+          entryVolume24hUsd: totalVol24h,
+          entryLiquidityUsd: null,
+          entrySectorVolume24hUsd: totalVol24h,
+          recordedAt: now.toISOString(),
+        },
         evidence: [
           {
             metricName: "Category 24h Volume (USD)",

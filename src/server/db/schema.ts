@@ -18,7 +18,9 @@ import type {
   InvestigationEnrichment,
   InvestigationHistoricalSeries,
   InvestigationMethodology,
+  MarketRegimeSummary,
   SectorPulseItem,
+  SignalEntryMetrics,
 } from "../../shared/types.js";
 
 export const assets = pgTable(
@@ -205,6 +207,13 @@ export const detectedSignals = pgTable(
       .$type<Array<{ label: string; value: string }>>()
       .notNull(),
     sparkline7dJson: jsonb("sparkline_7d_json").$type<number[]>().notNull(),
+    hypothesisText: text("hypothesis_text"),
+    benchmarkType: text("benchmark_type"), // "sol" | "sector_median" | "liquidity_retention"
+    compositeTagsJson: jsonb("composite_tags_json").$type<string[]>().notNull().default([]),
+    entryMetricsJson: jsonb("entry_metrics_json").$type<SignalEntryMetrics | null>(),
+    firstDetectedAt: timestamp("first_detected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     detectedAt: timestamp("detected_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -322,3 +331,58 @@ export const ingestionRuns = pgTable("ingestion_runs", {
     .defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
+
+export const marketRegimes = pgTable(
+  "market_regimes",
+  {
+    id: serial("id").primaryKey(),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    totalMcapUsd: doublePrecision("total_mcap_usd"),
+    totalMcapChange24hPct: doublePrecision("total_mcap_change_24h_pct"),
+    totalVolume24hUsd: doublePrecision("total_volume_24h_usd"),
+    btcDominancePct: doublePrecision("btc_dominance_pct"),
+    ethDominancePct: doublePrecision("eth_dominance_pct"),
+    solDominancePct: doublePrecision("sol_dominance_pct"),
+    btcPriceUsd: doublePrecision("btc_price_usd"),
+    btcChange24hPct: doublePrecision("btc_change_24h_pct"),
+    ethPriceUsd: doublePrecision("eth_price_usd"),
+    ethChange24hPct: doublePrecision("eth_change_24h_pct"),
+    solPriceUsd: doublePrecision("sol_price_usd"),
+    solChange24hPct: doublePrecision("sol_change_24h_pct"),
+    solVsBtc24hPct: doublePrecision("sol_vs_btc_24h_pct"),
+    solVsEth24hPct: doublePrecision("sol_vs_eth_24h_pct"),
+    globalStateLabel: text("global_state_label").notNull(),
+    globalStateSummary: text("global_state_summary").notNull(),
+    solanaStateLabel: text("solana_state_label").notNull(),
+    solanaStateSummary: text("solana_state_summary").notNull(),
+    seriesJson: jsonb("series_json").$type<MarketRegimeSummary["solVsBenchmarksSeries"] | null>(),
+  },
+  (t) => [index("market_regimes_observed_idx").on(t.observedAt)],
+);
+
+export const signalOutcomes = pgTable(
+  "signal_outcomes",
+  {
+    id: serial("id").primaryKey(),
+    signalId: integer("signal_id")
+      .notNull()
+      .references(() => detectedSignals.id, { onDelete: "cascade" }),
+    window: text("window").notNull(), // "1h" | "6h" | "24h" | "7d" | "30d"
+    evaluatedAt: timestamp("evaluated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    assetReturnPct: doublePrecision("asset_return_pct"),
+    benchmarkReturnPct: doublePrecision("benchmark_return_pct"),
+    excessReturnPct: doublePrecision("excess_return_pct"),
+    volumePersistenceRatio: doublePrecision("volume_persistence_ratio"),
+    liquidityRetentionPct: doublePrecision("liquidity_retention_pct"),
+    verdict: text("verdict").notNull(), // "confirmed" | "mixed" | "invalidated"
+    notes: text("notes"),
+  },
+  (t) => [
+    uniqueIndex("signal_outcomes_signal_window_uidx").on(t.signalId, t.window),
+    index("signal_outcomes_verdict_idx").on(t.verdict, t.evaluatedAt),
+  ],
+);

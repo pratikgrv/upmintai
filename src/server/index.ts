@@ -8,6 +8,7 @@ import { feedRouter } from "./routes/feed.js";
 import { investigationsRouter } from "./routes/investigations.js";
 import { reportsRouter } from "./routes/reports.js";
 import { solanaRouter } from "./routes/solana.js";
+import { trackRecordRouter } from "./routes/trackRecord.js";
 import { getEnv } from "./env.js";
 import { startScheduler } from "./scheduler.js";
 
@@ -21,6 +22,7 @@ app.use("/api/feed", feedRouter);
 app.use("/api/investigations", investigationsRouter);
 app.use("/api/reports", reportsRouter);
 app.use("/api/solana", solanaRouter);
+app.use("/api/track-record", trackRecordRouter);
 
 // Serve built Vite client in production when dist/client exists
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

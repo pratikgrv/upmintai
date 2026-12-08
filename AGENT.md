@@ -11,15 +11,17 @@
 * **Hackathon:** Long Tail: A CoinGecko API Hackathon on Solana — **Analytics, Data & Media** track
 * **Core Purpose:** Continuously ingest Solana market and DEX pool data from CoinGecko, detect meaningful structural movements using deterministic math, investigate the drivers, and present findings as readable, verifiable, non-hype research posts and daily briefings.
 * **Not a Price Tracker:** Never turn this into a 500-row token screener, trading terminal, or wallet portfolio tracker. Every screen serves the workflow:
-  **`Discover (Feed) → Investigate (Dossier) → Understand (Daily Brief)`**
+  **`Discover (Feed) → Investigate (Dossier) → Understand (Daily Brief) → Verify (Track Record)`**
 
 ### Phased Topic Strategy
-* **Topic A (MVP — Build First):** **Solana Sector, Token & DEX Pool Movements**
-  1. Volume Anomaly Detection (Asset & Solana Category level)
-  2. Category Momentum & Market Concentration (relative to `SOL` + Top-3/Top-10 share & HHI)
-  3. Liquidity & Volume Divergence (DEX Pool VLR, 1h acceleration, buyer/seller breadth, stored liquidity deltas, and `PumpSwap`/`Meteora DAMM v2` LP events)
-* **Topic B (Modular Extension — Phase 2):** **Solana Smart-Money & Wallet Intelligence**
-  * Built into the same `detected_signals` / `investigations` / `reports` pipeline using `/onchain/networks/solana/tokens/{mint}/top_traders`, `/wallets/{address}/pnl`, `/trades`, and `/balances`.
+* **Topic A (MVP — Implemented):** **L1 Global → L2 Solana vs. Majors → L3/L4 Solana Sector, Token & DEX Pool Movements + Insight → Outcome Track Record**
+  1. Global Market & Solana Relative Regime (`macroState.ts`: L1 dominance/direction & L2 SOL vs. BTC/ETH)
+  2. Volume Anomaly Detection (`volumeAnomaly.ts`: Asset & Solana Category level)
+  3. Category Momentum & Market Concentration (`categoryMomentum.ts`: relative to `SOL` + Top-3/Top-10 share & HHI)
+  4. Liquidity & Volume Divergence (`liquidityStress.ts`: DEX Pool VLR, 1h acceleration, buyer/seller breadth, stored liquidity deltas, and `PumpSwap`/`Meteora DAMM v2` LP events)
+  5. Insight → Outcome Track Record (`outcomeEvaluator.ts`: every signal carries a testable hypothesis, benchmark, and `T₀` entry metrics, graded at `1h / 6h / 24h / 7d / 30d` against time-aligned snapshots)
+* **Topic B (Modular Extension — Gated on L1–L4 Track Record):** **New Token Survival Cohorts (L5) & Smart-Money / Wallet Intelligence (L6)**
+  * L5 survival cohorts (`24h / 7d / 30d` liquidity & buyer retention) and L6 wallet intelligence (`/top_traders`, `/wallets/{address}/pnl`, `/trades`, `/balances`) unlock only after L1–L4 has accumulated graded outcomes.
 * **Out of Scope (MVP):** Article editor, social/commenting features, swap execution, portfolio tracking, multi-chain expansion, unverified price predictions, or investment advice.
 
 ---
@@ -71,27 +73,32 @@ long_tail/
     │   │   ├── solanaRpc.ts        # Lightweight JSON-RPC verification helper
     │   │   └── aiExplainer.ts      # Vercel AI SDK + Gemini structured JSON generator
     │   ├── ingestion/
+    │   │   ├── macro.ts            # L1/L2 global & SOL/BTC/ETH regime + 7d sparkline
     │   │   ├── assets.ts           # Solana asset discovery + category mapping + native SOL
     │   │   ├── history.ts          # 30d /market_chart & pool /ohlcv backfill
     │   │   ├── pools.ts            # Solana DEX pools snapshot collector
     │   │   └── enrichment.ts       # Signal-triggered LP events, news, insights & holders
     │   ├── detectors/
-    │   │   ├── runner.ts           # Orchestrates detectors -> DetectedSignals -> Investigations
+    │   │   ├── macroState.ts       # Deterministic L1 Global & L2 Solana regime classifier
+    │   │   ├── runner.ts           # Orchestrates detectors -> Hypotheses -> Investigations
     │   │   ├── volumeAnomaly.ts    # Rolling 7d/30d mean, std dev, z-score, persistence
     │   │   ├── categoryMomentum.ts # Sector rotation vs SOL + Top-3/10 share + HHI
-    │   │   └── liquidityStress.ts  # Pool VLR, 1h accel, buyer/seller breadth, snapshot ΔL
+    │   │   ├── liquidityStress.ts  # Pool VLR, 1h accel, buyer/seller breadth, snapshot ΔL
+    │   │   └── outcomeEvaluator.ts # Time-aligned 1h/6h/24h/7d/30d outcome grading
     │   ├── reports/
     │   │   └── dailyReport.ts      # Aggregates stored signals + global backdrop into Report
     │   └── routes/
     │       ├── health.ts           # GET /api/health
-    │       ├── feed.ts             # GET /api/feed
+    │       ├── feed.ts             # GET /api/feed (L1/L2 regime, sectors, signals, hit rate)
     │       ├── categories.ts       # GET /api/categories
-    │       ├── investigations.ts   # GET /api/investigations/:slug
+    │       ├── investigations.ts   # GET /api/investigations/:slug (with outcomes)
+    │       ├── trackRecord.ts      # GET /api/track-record
     │       ├── reports.ts          # GET /api/reports/latest & /api/reports/:date
     │       └── solana.ts           # GET /api/solana/verify/:address
     ├── jobs/
     │   ├── ingest.ts               # ENTRY: `pnpm ingest` (--backfill optional)
     │   ├── analyze.ts              # ENTRY: `pnpm analyze` (detectors + AI explanations)
+    │   ├── evaluate.ts             # ENTRY: `pnpm evaluate` (Insight -> Outcome grading)
     │   └── report.ts               # ENTRY: `pnpm report` (daily intelligence brief)
     └── client/
         ├── main.tsx                # ENTRY: React 19 mount
@@ -110,9 +117,10 @@ long_tail/
         │   ├── MethodologyBox.tsx  # Formula, endpoints used, sample size & limitations
         │   └── EmptyState.tsx      # Honest collecting / no-signal state
         └── pages/
-            ├── FeedPage.tsx        # Screen 1: Market Intelligence Feed
-            ├── InvestigationPage.tsx # Screen 2: 6-Part Investigation Dossier
-            └── ReportPage.tsx      # Screen 3: Daily Solana Intelligence Brief
+            ├── FeedPage.tsx        # Screen 1: Market Intelligence Feed (L1->L4)
+            ├── InvestigationPage.tsx # Screen 2: Investigation Dossier + Outcome Tracker
+            ├── ReportPage.tsx      # Screen 3: Daily Solana Intelligence Brief
+            └── TrackRecordPage.tsx # Screen 4: Insight -> Outcome Track Record Ledger
 ```
 
 ### `pnpm` Scripts
@@ -120,9 +128,11 @@ long_tail/
 * `pnpm build` — Builds Vite client (`dist/client`) and compiles server TypeScript (`dist/server`).
 * `pnpm start` — Runs production Express 5 serving `/api/*` and `dist/client`.
 * `pnpm typecheck` — `tsc --noEmit` across client and server.
+* `pnpm test` — Runs unit tests (`tsx --test src/server/detectors/stats.test.ts`).
 * `pnpm db:push` / `pnpm db:studio` — Pushes Drizzle schema to PostgreSQL / opens Drizzle Studio.
-* `pnpm ingest` — Runs live CoinGecko snapshot ingestion (plus `--backfill` for 30d history).
-* `pnpm analyze` — Runs deterministic detectors and generates grounded AI explanations.
+* `pnpm ingest` — Runs live CoinGecko snapshot ingestion (macro L1/L2 + assets + pools; plus `--backfill` for 30d history).
+* `pnpm analyze` — Runs deterministic detectors, attaches testable hypotheses & `T₀` entry metrics, and generates grounded AI explanations.
+* `pnpm evaluate` — Grades elapsed `1h / 6h / 24h / 7d / 30d` signal checkpoints against time-aligned snapshots into `signal_outcomes`.
 * `pnpm report` — Compiles the Daily Solana Market Intelligence Report from stored analytics.
 
 ---
@@ -160,11 +170,32 @@ long_tail/
 
 ---
 
-## 5. Requirement Flow & Deterministic Business Logic
+## 5. System Design, Cron Jobs & Deterministic Business Logic
 
-**AI never detects signals.** All detection runs deterministically in `src/server/detectors/` and writes verifiable numbers to PostgreSQL before Gemini summarizes anything.
+### 5.1 Five-Layer System Architecture
+1. **Raw Observation Layer (`src/server/ingestion/`):** Polls CoinGecko Analyst API (`macro.ts`, `assets.ts`, `history.ts`, `pools.ts`, `enrichment.ts`) and Solana Mainnet RPC (`solanaRpc.ts`).
+2. **Normalized Layer (`src/server/db/schema.ts`):** Stores timestamped snapshots (`market_regimes`, `market_snapshots`, `pool_snapshots`, `metric_observations`) in PostgreSQL.
+3. **Feature & Detection Engine (`src/server/detectors/`):** Deterministic math (`macroState.ts`, `volumeAnomaly.ts`, `categoryMomentum.ts`, `liquidityStress.ts`). **AI never detects signals.**
+4. **Insight → Outcome Engine (`runner.ts` + `outcomeEvaluator.ts`):** Attaches a testable hypothesis, benchmark, and `T₀` entry metrics (`first_detected_at`) to every signal; grades elapsed checkpoints (`1h`, `6h`, `24h`, `7d`, `30d`) using strictly time-aligned snapshots (no look-ahead bias).
+5. **AI Explanation Layer (`aiExplainer.ts`):** Translates stored `DetectedSignal` + `SignalEvidence[]` into plain-English summaries with strict anti-hype guardrails.
 
-### Detector 1: Volume Anomaly (`volumeAnomaly.ts`)
+### 5.2 Cron Jobs & In-Process Scheduler (`src/server/scheduler.ts`)
+* **Trigger:** Enabled when `ENABLE_SCHEDULER="true"` in `.env`. Runs on `INGEST_INTERVAL_MINUTES` (default `30`, minimum `10` minutes), with an initial cycle `15s` after Express boot.
+* **Cycle Order (guarded by `isPipelineRunning` mutex):**
+  1. `ingestMacroRegime()` — L1/L2 global & `SOL`/`BTC`/`ETH` regime (`2` API calls).
+  2. `ingestSolanaAssets()` — Top Solana tokens & native `SOL` snapshots.
+  3. `ingestSolanaPools()` — Top Solana DEX pool snapshots.
+  4. `runDetectorsAndInvestigations()` — Runs all detectors, tags composite patterns, upserts signals/investigations, and resolves stale signals.
+  5. `evaluateSignalOutcomes()` — Grades any `1h / 6h / 24h / 7d / 30d` checkpoints that have elapsed since `first_detected_at`.
+  6. `generateAndSaveDailyReport(today)` — Generates/refreshes the Daily Brief once per UTC date.
+* **Standalone CLI Jobs (`src/jobs/`):** Can be run manually or via external cron: `pnpm ingest` (`--backfill`), `pnpm analyze`, `pnpm evaluate`, `pnpm report`.
+
+### 5.3 Detector 0: L1 Global & L2 Solana Market State (`macroState.ts`)
+* **Scope:** Global crypto market cap, 24h change, `BTC`/`ETH`/`SOL` dominance, and 24h returns.
+* **L1 Global State:** Classifies into *Risk-On: Altcoins Expanding*, *BTC-Led Market Rally*, *Risk-Off: Capital Sheltering in BTC*, *Broad Market Pullback*, or *Sideways Consolidation*.
+* **L2 Solana State:** Compares `SOL` 24h return vs. `BTC` and `ETH` (*Solana Outperforming Majors*, *Solana Lagging Majors*, *SOL Leading BTC*, *SOL Trailing BTC*, or *In Line with Majors*) and stores a 7-day normalized return series (`solPct`, `btcPct`, `ethPct`).
+
+### 5.4 Detector 1: Volume Anomaly (`volumeAnomaly.ts`)
 * **Scope:** Individual Solana assets (`avg_7d_volume >= $100,000`) & Solana categories (`avg_7d_volume >= $1,000,000`).
 * **Baseline Requirement:** Minimum 5 daily observations in trailing `[t-7d, t-1d]` (plus 30d `[t-30d, t-1d]` when available).
 * **Math:**
@@ -174,7 +205,7 @@ long_tail/
   * **Persistence:** Count of recent hourly points (from 7d hourly chart) exceeding $1.5 \times \mu_{7d}$.
 * **Trigger:** $z_{7d} \ge 2.0$ AND $R_{7d} \ge 1.8$.
 
-### Detector 2: Category Momentum & Concentration (`categoryMomentum.ts`)
+### 5.5 Detector 2: Category Momentum & Concentration (`categoryMomentum.ts`)
 * **Scope:** Curated/discovered Solana sectors (e.g., `solana-meme-coins`, `decentralized-finance-defi`, `depin`, `artificial-intelligence`, `liquid-staking-tokens`, `real-world-assets-rwa`).
 * **Math:**
   * Category 24h & 7d volume change vs. native `SOL` and overall tracked Solana ecosystem volume.
@@ -183,7 +214,7 @@ long_tail/
   * **Classification Tag:** `broad_rotation` ($\text{Top3Share} < 0.65$ and $\ge 4$ assets with $R_{7d} \ge 1.5$) vs. `concentrated_move` ($\text{Top3Share} \ge 0.75$).
 * **Trigger:** Sector volume share expands by $\ge +20\%$ vs. 7d average OR relative 24h volume growth beats SOL ecosystem baseline by $\ge +35\%$ with $\ge 3$ active tokens.
 
-### Detector 3: Liquidity & Volume Divergence (`liquidityStress.ts`)
+### 5.6 Detector 3: Liquidity & Volume Divergence (`liquidityStress.ts`)
 * **Scope:** Solana DEX pools with `reserve_in_usd >= $25,000` and `volume_24h_usd >= $50,000`.
 * **Math:**
   * **Turnover Ratio:** $\text{VLR}_{24h} = \frac{V_{24h}}{\text{reserve\_in\_usd}}$
@@ -193,6 +224,14 @@ long_tail/
   * **LP Forensics:** If `dex_id` is `pumpswap` or `meteora-damm-v2` (PumpSwap / Meteora DAMM v2), query `/liquidity_events` to compute net USD liquidity added/removed over 24h.
 * **Trigger:** $\text{VLR}_{24h} \ge 5.0$ (with $\text{Accel}_{1h} \ge 1.2$ or snapshot spread $\Delta V\% - \Delta L\% \ge 80\%$).
 * **Guardrail:** Never label high VLR as "manipulation" or "healthy" — frame strictly as *execution sensitivity / turnover divergence requiring further investigation*.
+
+### 5.7 Composite Pattern Tagging & Outcome Grading (`runner.ts` + `outcomeEvaluator.ts`)
+* **T₀ Preservation:** When an already-active signal re-triggers, `runner.ts` updates evidence and `detected_at` but preserves `first_detected_at` (`T₀`) and `entry_metrics_json`. Only newly created or re-activated (`resolved -> active`) signals set a new `T₀`.
+* **Composite Tags:** Automatically tags multi-detector overlaps (e.g., `Volume Spike + Thin Pool` when the same `solanaMint` triggers both `volume_anomaly` and `liquidity_stress`, or `Broad Sector Rotation`).
+* **Time-Aligned Outcome Grading (`outcomeEvaluator.ts`):** At `T₀ + 1h`, `6h`, `24h`, `7d`, and `30d`, queries the **earliest** snapshot at or after the checkpoint:
+  * `volume_anomaly`: `confirmed` if excess return vs. `SOL >= +2.0%` (or volume persistence `>= 0.9×` with non-negative excess return); `invalidated` if `<= -3.0%`; else `mixed`.
+  * `category_momentum`: `confirmed` if sector volume persists `>= 85%` of trigger level; `invalidated` if `< 50%`; else `mixed`.
+  * `liquidity_stress`: `confirmed` if pool liquidity retained `>= 95%` with volume persistence `>= 0.7×`; `invalidated` if liquidity drops `< 80%`; else `mixed`.
 
 ---
 
@@ -207,12 +246,14 @@ Defined in `src/server/db/schema.ts`:
 5. `dex_pools` — `address` (PK), `name`, `dex_id`, `dex_name`, `base_mint`, `quote_mint`, `base_asset_id` (nullable FK), `pool_created_at`, `first_seen_at`, `last_synced_at`
 6. `pool_snapshots` — `id`, `pool_address` (FK), `observed_at` (indexed), `base_price_usd`, `reserve_in_usd`, `volume_5m_usd`, `volume_1h_usd`, `volume_6h_usd`, `volume_24h_usd`, `tx_24h_buys`, `tx_24h_sells`, `buyers_24h`, `sellers_24h`, `fdv_usd`, `market_cap_usd`
 7. `metric_observations` — `id`, `scope_type` (`category` | `ecosystem`), `scope_id`, `observed_at`, `total_volume_24h_usd`, `total_mcap_usd`, `active_asset_count`, `mcap_covered_count`, `top3_volume_share`, `top10_volume_share`, `hhi_volume`
-8. `detected_signals` — `id`, `topic` (`market_movements` | `wallets`), `detector_type`, `subject_type` (`asset` | `category` | `pool` | `wallet`), `subject_id`, `title`, `quality_tag`, `severity_score` (0–100), `confidence` (`high` | `medium` | `low`), `detection_window`, `baseline_window`, `detected_at`, `status` (`active` | `resolved`)
+8. `detected_signals` — `id`, `topic` (`market_movements` | `wallets`), `detector_type`, `subject_type` (`asset` | `category` | `pool` | `wallet`), `subject_id`, `title`, `quality_tag`, `severity_score` (0–100), `confidence` (`high` | `medium` | `low`), `detection_window`, `baseline_window`, `hypothesis_text`, `benchmark_type` (`sol` | `sector_median` | `liquidity_retention`), `composite_tags_json`, `entry_metrics_json` (`T₀` baseline), `first_detected_at` (preserved `T₀`), `detected_at`, `status` (`active` | `resolved`)
 9. `signal_evidence` — `id`, `signal_id` (FK), `metric_name`, `observed_value`, `baseline_value`, `delta_pct`, `z_score`, `sample_size`, `notes`
 10. `investigations` — `id`, `signal_id` (FK unique), `slug` (unique), `headline`, `contributors_json`, `historical_series_json`, `enrichment_json` (LP events, holders, news/insights), `methodology_json`, `ai_explanation_json`, `ai_model`, `generated_at`
 11. `reports` — `id`, `report_date` (unique `YYYY-MM-DD`), `headline`, `overall_metrics_json`, `macro_backdrop_json`, `category_summary_json`, `ai_model`, `generated_at`
 12. `report_sections` — `id`, `report_id` (FK), `section_type` (`observed_data` | `analytical_interpretation` | `open_questions`), `sort_order`, `title`, `body_markdown`, `linked_signal_ids_json`
 13. `ingestion_runs` — `id`, `job_name`, `status` (`running` | `completed` | `failed`), `records_written`, `api_calls_estimated`, `error_message`, `started_at`, `finished_at`
+14. `market_regimes` — `id`, `observed_at`, `total_mcap_usd`, `total_mcap_change_24h_pct`, `total_volume_24h_usd`, `btc_dominance_pct`, `eth_dominance_pct`, `sol_dominance_pct`, `btc_price_usd`, `btc_change_24h_pct`, `eth_price_usd`, `eth_change_24h_pct`, `sol_price_usd`, `sol_change_24h_pct`, `sol_vs_btc_24h_pct`, `sol_vs_eth_24h_pct`, `global_state_label`, `global_state_summary`, `solana_state_label`, `solana_state_summary`, `series_json`
+15. `signal_outcomes` — `id`, `signal_id` (FK), `window` (`1h` | `6h` | `24h` | `7d` | `30d`), `evaluated_at`, `asset_return_pct`, `benchmark_return_pct`, `excess_return_pct`, `volume_persistence_ratio`, `liquidity_retention_pct`, `verdict` (`confirmed` | `mixed` | `invalidated`), `notes`
 
 ---
 
@@ -223,13 +264,15 @@ All endpoints return JSON and handle async errors natively via Express 5.
 * `GET /api/health`
   * Returns `{ ok, dbConnected, lastIngestionAt, totalSignals, coingeckoPlan }`.
 * `GET /api/feed?topic=market_movements&detector=&quality=&limit=30`
-  * Returns `{ ecosystemOverview: { solPriceUsd, solChange24h, activeSignalsCount, topCategory, lastSyncedAt, snapshotCoverageHours }, signals: FeedSignalItem[] }`.
+  * Returns `{ ecosystemOverview, marketRegime, trackRecordSummary, sectors, signals: FeedSignalItem[] }` (each signal includes `sectorSlugs`, `hypothesisText`, `compositeTags`, and `latestOutcome`).
 * `GET /api/categories`
   * Returns latest `metric_observations` per Solana category sorted by 24h volume & relative momentum vs. SOL.
 * `GET /api/investigations/:slug`
-  * Returns full 6-part investigation dossier: signal metadata, `evidence[]`, `contributors[]`, `historicalSeries` (for ECharts), `enrichment` (LP events, optional holders, news/insights), `methodology`, and `aiExplanation`.
+  * Returns full investigation dossier: signal metadata, `hypothesisText`, `benchmarkType`, `compositeTags`, `entryMetrics`, `outcomes[]`, `evidence[]`, `contributors[]`, `historicalSeries` (for ECharts), `enrichment`, `methodology`, and `aiExplanation`.
+* `GET /api/track-record`
+  * Returns overall Insight → Outcome hit rate, per-detector breakdown, and graded signal ledger (`confirmed` / `mixed` / `invalidated` across `1h / 6h / 24h / 7d / 30d`).
 * `GET /api/reports/latest` & `GET /api/reports/:date`
-  * Returns report metadata, macro backdrop, Solana category leaderboard data, ordered `sections[]` (`observed_data`, `analytical_interpretation`, `open_questions`), and linked signal summaries.
+  * Returns report metadata, macro backdrop, Solana category leaderboard data, ordered `sections[]` (`observed_data`, `analytical_interpretation`, `open_questions`), `trackRecordCheckIn` (recent graded outcomes), and linked signal summaries.
 * `GET /api/solana/verify/:address?kind=mint|pool`
   * Queries `SOLANA_RPC_URL` live (`getTokenSupply` for mint, `getAccountInfo` for pool) and returns `{ verified, network: "mainnet-beta", address, supply?, decimals?, ownerProgram?, checkedAt }`.
 
@@ -250,22 +293,26 @@ All endpoints return JSON and handle async errors natively via Express 5.
 * Persistent **CoinGecko API Attribution** in header/footer and methodology panels.
 
 ### Screen 1: `FeedPage.tsx` (`/`) — *Discover*
-* **Components:** `Layout`, `EcosystemStrip`, `SectorPulseTable`, `FilterBar` (Topic: `Market Movements` / `Wallets (Phase 2)`, Plain-English Signal type, Structure tag), `SignalCard[]`, `EmptyState`.
-* **Card Contents:** Plain-English signal badge, structure tag (`Most tokens moving`, `Driven by Top 3`, `Thin pool`), timestamp, simple factual headline, 2-line everyday explanation, 7-day mini bar strip, 3–4 readable metric chips (`Today's Vol`, `7d Normal Avg`, `Volume vs Normal`, `Driven by Top 3`), and `See full breakdown →` link.
+* **Layout Funnel:** L1 Global State + L2 Solana-vs-Majors Strip + Track Record Accuracy Card → 7-Day `SOL` vs `BTC` & `ETH` Normalized Return Chart → Ecosystem Context Strip → L3 Sector Pace & Concentration Charts → Interactive Sector Pulse Table (clicking a sector filters the feed below) → Signal Filter Bar & `SignalCard[]`.
+* **Card Contents:** Plain-English signal badge, structure tag (`Most tokens moving`, `Driven by Top 3`, `Thin pool`), timestamp, simple factual headline, 2-line everyday explanation, 7-day mini bar strip, 3–4 readable metric chips, and `See full breakdown →` link.
 
 ### Screen 2: `InvestigationPage.tsx` (`/investigations/:slug`) — *Investigate*
-* **6-Section Vertical Layout (Plain English First, Math in Methodology):**
+* **Vertical Layout (Plain English First, Math in Methodology):**
   1. **Headline & Quick Take:** Simple verdict headline, structure/confidence badges, `Copy Shareable Brief` button.
   2. **What’s Going On?:** Grounded AI plain-English explanation written so a normal trader understands the story in 15 seconds + clear *"What to watch out for"* caveats.
-  3. **Visual Proof (`EChartBox`):**
+  3. **Testable Hypothesis & Outcome Tracking:** Displays the `T₀` hypothesis, composite pattern tags, and graded `1h / 6h / 24h / 7d / 30d` checkpoint cards.
+  4. **Visual Proof (`EChartBox`):**
      * *Chart 1:* 30-day volume history vs. 7-day normal average line so spikes are obvious visually.
      * *Chart 2:* Who drove it (top tokens' share bar) OR Pool Trading Volume vs. Pool Liquidity + Buyers vs. Sellers split.
-  4. **Which Tokens or Pools Drove This? (`EvidenceTable`):** Ranked table with `% Share of Move`, `24h Vol`, `7d Change`, `Pool Size`, `Buyers / Sellers`.
-  5. **Onchain & News Check (`SolanaVerifyBox` + Catalyst strip):** Live Solana RPC check (`Verified on Solana`) + CoinGecko `/news`/`/insights` match (or honest *"No matching news found in last 24h"*).
-  6. **How We Checked This & Limits (`MethodologyBox`):** Plain summary + exact formulas (`Z-score`, `VLR`, `HHI`), CoinGecko endpoints used, sample size, and data gaps.
+  5. **Which Tokens or Pools Drove This? (`EvidenceTable`):** Ranked table with `% Share of Move`, `24h Vol`, `7d Change`, `Pool Size`, `Buyers / Sellers`.
+  6. **Onchain & News Check (`SolanaVerifyBox` + Catalyst strip):** Live Solana RPC check (`Verified on Solana`) + CoinGecko `/news`/`/insights` match (or honest *"No matching news found in last 24h"*).
+  7. **How We Checked This & Limits (`MethodologyBox`):** Plain summary + exact formulas (`Z-score`, `VLR`, `HHI`), CoinGecko endpoints used, sample size, and data gaps.
 
 ### Screen 3: `ReportPage.tsx` (`/reports/latest` & `/reports/:date`) — *Understand*
-* **Layout:** Date selector, *"Solana Today in 30 Seconds"* backdrop strip, Solana Sectors chart (`EChartBox`), three clearly separated sections (**1. What the Numbers Show**, **2. What It Means**, **3. Things Still Unclear / To Watch**), and linked Investigation cards.
+* **Layout:** Date selector, *"Solana Today in 30 Seconds"* backdrop strip, Solana Sectors chart (`EChartBox`), three clearly separated sections (**1. What the Numbers Show**, **2. What It Means**, **3. Things Still Unclear / To Watch**), **Track Record Check-In** (recent graded outcomes with links to dossiers), and linked Investigation cards.
+
+### Screen 4: `TrackRecordPage.tsx` (`/track-record`) — *Verify*
+* **Layout:** Summary KPI strip (Confirmed Hit Rate %, Avg 24h & 7d excess return vs. `SOL`, Graded vs. Mixed/Invalidated counts), *Performance by Signal Type* breakdown table, and the *Signal Outcome Ledger* showing each signal's `T₀` hypothesis, graded checkpoint pills (`1h`, `6h`, `24h`, `7d`, `30d`), and link to its Investigation dossier.
 
 ---
 
@@ -297,9 +344,6 @@ All endpoints return JSON and handle async errors natively via Express 5.
 2. **Null-Safe Financial Math:** Guard every division and aggregation against `null`, `undefined`, `NaN`, and `0`. Track sample sizes and coverage counts explicitly.
 3. **DRY & Small Modules:** Shared types/schemas live in `src/shared/`. Extract shared statistical helpers (`mean`, `stdDev`, `zScore`, `hhi`) into `src/server/detectors/stats.ts`.
 4. **No Fabricated Data:** Never seed mock signals or fake historical charts as real market output.
-5. **Incremental Build Order (After User Approval of `AGENT.md`):**
-   * **Step 1:** Clean up leftover Next.js config (`next.config.ts`, `postcss.config.mjs`), write `package.json`, `vite.config.ts`, `tsconfig*.json`, `.env.example`, Drizzle schema, and Express `/api/health`. Run `pnpm install` & `pnpm typecheck`.
-   * **Step 2:** CoinGecko SDK client + Topic A ingestion (`pnpm ingest --backfill`) verified against live Postgres & real CoinGecko Analyst responses.
-   * **Step 3:** Deterministic detectors (`pnpm analyze`) + Vercel AI SDK grounded explainer + `pnpm report`.
-   * **Step 4:** Vite + React + Tailwind v4 + ECharts frontend (Feed → Investigation → Daily Report) + Solana RPC verification.
-   * **Step 5:** End-to-end verification (`pnpm typecheck`, `pnpm build`, live smoke test), `README.md`, CoinGecko/Solana attribution docs, and demo prep.
+5. **Current Milestone Status:**
+   * **Milestones 1–3 (Implemented):** L1/L2 macro regime ingestion & classifier, L3/L4 deterministic detectors with hypotheses & `T₀` entry metrics, `1h/6h/24h/7d/30d` Outcome Evaluator (`pnpm evaluate`), `/track-record` UI, Daily Brief Track Record Check-In, and interactive sector filtering.
+   * **Milestone 4 (Gated — Next after ≥ 7 days of graded L1–L4 outcomes):** L5 New Token Survival Cohorts (`24h / 7d / 30d` liquidity & buyer retention by category) and selective L6 wallet forensics.

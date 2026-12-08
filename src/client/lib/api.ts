@@ -3,6 +3,7 @@ import type {
   InvestigationDetail,
   ReportDetail,
   SolanaVerifyResponse,
+  TrackRecordResponse,
 } from "../../shared/types";
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -35,6 +36,10 @@ export function fetchInvestigation(slug: string): Promise<InvestigationDetail> {
 export function fetchReport(date?: string): Promise<ReportDetail> {
   const path = date ? `/api/reports/${encodeURIComponent(date)}` : "/api/reports/latest";
   return fetchJson<ReportDetail>(path);
+}
+
+export function fetchTrackRecord(): Promise<TrackRecordResponse> {
+  return fetchJson<TrackRecordResponse>("/api/track-record");
 }
 
 export function verifySolanaOnchain(

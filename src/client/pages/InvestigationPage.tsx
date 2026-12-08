@@ -270,6 +270,77 @@ export function InvestigationPage({ slug, onBack }: InvestigationPageProps) {
         </div>
       </section>
 
+      {/* 2b. Hypothesis & Live Outcome Tracker */}
+      {(detail.hypothesisText || detail.outcomes.length > 0) && (
+        <section className="bg-white border border-stone-200 rounded-xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-stone-900">
+              Testable Hypothesis &amp; Outcome Tracking
+            </h3>
+            {detail.compositeTags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {detail.compositeTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {detail.hypothesisText && (
+            <p className="text-sm text-stone-700 leading-relaxed">
+              {detail.hypothesisText}
+            </p>
+          )}
+          {detail.outcomes.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              {detail.outcomes.map((o) => (
+                <div
+                  key={o.window}
+                  className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold uppercase text-stone-700">
+                      {o.window} Checkpoint
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-medium capitalize ${
+                        o.verdict === "confirmed"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : o.verdict === "invalidated"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {o.verdict}
+                    </span>
+                  </div>
+                  {o.excessReturnPct !== null && (
+                    <div className="text-stone-700 tabular-nums">
+                      vs SOL: {o.excessReturnPct >= 0 ? "+" : ""}
+                      {o.excessReturnPct.toFixed(1)}%
+                    </div>
+                  )}
+                  {o.liquidityRetentionPct !== null && (
+                    <div className="text-stone-700 tabular-nums">
+                      Liquidity retained: {o.liquidityRetentionPct.toFixed(0)}%
+                    </div>
+                  )}
+                  {o.notes && <div className="text-stone-500">{o.notes}</div>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-stone-500">
+              Checkpoint grading begins 1 hour after initial detection (T₀).
+            </p>
+          )}
+        </section>
+      )}
+
       {/* 3. Visual Proof (ECharts) */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white border border-stone-200 rounded-xl p-5 space-y-2">

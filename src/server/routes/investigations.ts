@@ -1,11 +1,14 @@
 import { Router } from "express";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "../db/index.js";
 import type {
   ConfidenceLevel,
   DetectorType,
   InvestigationDetail,
+  OutcomeVerdict,
+  OutcomeWindow,
   QualityTag,
+  SignalBenchmarkType,
   SubjectType,
   TopicType,
 } from "../../shared/types.js";
@@ -39,6 +42,12 @@ investigationsRouter.get("/:slug", async (req, res) => {
     .from(schema.signalEvidence)
     .where(eq(schema.signalEvidence.signalId, row.signal.id));
 
+  const outcomeRows = await db
+    .select()
+    .from(schema.signalOutcomes)
+    .where(eq(schema.signalOutcomes.signalId, row.signal.id))
+    .orderBy(asc(schema.signalOutcomes.evaluatedAt));
+
   const detail: InvestigationDetail = {
     signal: {
       id: row.signal.id,
@@ -56,10 +65,28 @@ investigationsRouter.get("/:slug", async (req, res) => {
       confidence: row.signal.confidence as ConfidenceLevel,
       detectionWindow: row.signal.detectionWindow,
       baselineWindow: row.signal.baselineWindow,
-      detectedAt: row.signal.detectedAt.toISOString(),
+      detectedAt: row.signal.firstDetectedAt.toISOString(),
       receiptMetrics: row.signal.receiptMetricsJson,
       sparkline7d: row.signal.sparkline7dJson,
+      hypothesisText: row.signal.hypothesisText,
+      benchmarkType: row.signal.benchmarkType as SignalBenchmarkType | null,
+      compositeTags: row.signal.compositeTagsJson ?? [],
     },
+    hypothesisText: row.signal.hypothesisText,
+    benchmarkType: row.signal.benchmarkType as SignalBenchmarkType | null,
+    compositeTags: row.signal.compositeTagsJson ?? [],
+    entryMetrics: row.signal.entryMetricsJson ?? null,
+    outcomes: outcomeRows.map((o) => ({
+      window: o.window as OutcomeWindow,
+      evaluatedAt: o.evaluatedAt.toISOString(),
+      assetReturnPct: o.assetReturnPct,
+      benchmarkReturnPct: o.benchmarkReturnPct,
+      excessReturnPct: o.excessReturnPct,
+      volumePersistenceRatio: o.volumePersistenceRatio,
+      liquidityRetentionPct: o.liquidityRetentionPct,
+      verdict: o.verdict as OutcomeVerdict,
+      notes: o.notes,
+    })),
     evidence: evidenceRows.map((e) => ({
       metricName: e.metricName,
       observedValue: e.observedValue,

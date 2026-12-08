@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { closeDb, getDb, schema } from "../server/db/index.js";
 import { ingestSolanaAssets } from "../server/ingestion/assets.js";
 import { backfillSolanaHistory } from "../server/ingestion/history.js";
+import { ingestMacroRegime } from "../server/ingestion/macro.js";
 import { ingestSolanaPools } from "../server/ingestion/pools.js";
 
 async function main() {
@@ -18,6 +19,12 @@ async function main() {
     .returning({ id: schema.ingestionRuns.id });
 
   try {
+    console.log("[ingest] Fetching L1/L2 global & Solana macro regime...");
+    const macroRes = await ingestMacroRegime();
+    console.log(
+      `[ingest] Macro state: ${macroRes.globalStateLabel} | Solana: ${macroRes.solanaStateLabel}`,
+    );
+
     console.log("[ingest] Fetching Solana assets & categories...");
     const assetRes = await ingestSolanaAssets();
     console.log(
@@ -40,11 +47,15 @@ async function main() {
     );
 
     const totalRecords =
+      (macroRes.written ? 1 : 0) +
       assetRes.snapshotsWritten +
       backfillRes.dailyRowsInserted +
       poolRes.snapshotsWritten;
     const totalCalls =
-      assetRes.apiCalls + backfillRes.apiCalls + poolRes.apiCalls;
+      macroRes.apiCalls +
+      assetRes.apiCalls +
+      backfillRes.apiCalls +
+      poolRes.apiCalls;
 
     await db
       .update(schema.ingestionRuns)

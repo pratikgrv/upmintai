@@ -3,12 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 export type AppRoute =
   | { name: "feed" }
   | { name: "investigation"; slug: string }
-  | { name: "report"; date?: string };
+  | { name: "report"; date?: string }
+  | { name: "track-record" };
 
 function parsePath(pathname: string): AppRoute {
   if (pathname.startsWith("/investigations/")) {
     const slug = decodeURIComponent(pathname.replace("/investigations/", ""));
     if (slug) return { name: "investigation", slug };
+  }
+  if (pathname === "/track-record") {
+    return { name: "track-record" };
   }
   if (pathname === "/reports/latest") {
     return { name: "report" };

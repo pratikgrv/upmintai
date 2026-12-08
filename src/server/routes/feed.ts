@@ -4,13 +4,18 @@ import { getDb, schema } from "../db/index.js";
 import { feedQuerySchema } from "../../shared/schemas.js";
 import { SOLANA_CATEGORIES } from "../ingestion/assets.js";
 import { getPoolSnapshotCoverageHours } from "../ingestion/pools.js";
+import { getLatestMarketRegime } from "../detectors/macroState.js";
 import type {
   ConfidenceLevel,
   DetectorType,
   FeedResponse,
   FeedSignalItem,
+  OutcomeVerdict,
+  OutcomeWindow,
   QualityTag,
   SectorPulseItem,
+  SignalBenchmarkType,
+  SignalOutcomeItem,
   SubjectType,
   TopicType,
 } from "../../shared/types.js";
@@ -44,6 +49,35 @@ feedRouter.get("/", async (req, res) => {
     .limit(1);
 
   const coverageHours = await getPoolSnapshotCoverageHours();
+  const marketRegime = await getLatestMarketRegime();
+
+  const allOutcomes = await db
+    .select()
+    .from(schema.signalOutcomes)
+    .orderBy(desc(schema.signalOutcomes.evaluatedAt));
+  const latestOutcomeBySignal = new Map<number, SignalOutcomeItem>();
+  const gradedSignalsSet = new Set<number>();
+  let confirmedCount = 0;
+
+  for (const o of allOutcomes) {
+    if (!latestOutcomeBySignal.has(o.signalId)) {
+      latestOutcomeBySignal.set(o.signalId, {
+        window: o.window as OutcomeWindow,
+        evaluatedAt: o.evaluatedAt.toISOString(),
+        assetReturnPct: o.assetReturnPct,
+        benchmarkReturnPct: o.benchmarkReturnPct,
+        excessReturnPct: o.excessReturnPct,
+        volumePersistenceRatio: o.volumePersistenceRatio,
+        liquidityRetentionPct: o.liquidityRetentionPct,
+        verdict: o.verdict as OutcomeVerdict,
+        notes: o.notes,
+      });
+    }
+    if (!gradedSignalsSet.has(o.signalId)) {
+      gradedSignalsSet.add(o.signalId);
+      if (o.verdict === "confirmed") confirmedCount += 1;
+    }
+  }
 
   // 2. Latest Sector Pulse observations
   const sectors: SectorPulseItem[] = [];
@@ -107,6 +141,32 @@ feedRouter.get("/", async (req, res) => {
     .orderBy(desc(schema.detectedSignals.severityScore))
     .limit(query.limit);
 
+  const assetCatRows = await db
+    .select({
+      assetId: schema.assetCategories.assetId,
+      categorySlug: schema.assetCategories.categorySlug,
+    })
+    .from(schema.assetCategories);
+  const sectorSlugsByAsset = new Map<string, string[]>();
+  for (const r of assetCatRows) {
+    const list = sectorSlugsByAsset.get(r.assetId) ?? [];
+    list.push(r.categorySlug);
+    sectorSlugsByAsset.set(r.assetId, list);
+  }
+
+  const poolRows = await db
+    .select({
+      baseMint: schema.dexPools.baseMint,
+      baseAssetId: schema.dexPools.baseAssetId,
+    })
+    .from(schema.dexPools);
+  const assetIdByMint = new Map<string, string>();
+  for (const p of poolRows) {
+    if (p.baseAssetId && !assetIdByMint.has(p.baseMint)) {
+      assetIdByMint.set(p.baseMint, p.baseAssetId);
+    }
+  }
+
   const signals: FeedSignalItem[] = rows.map(({ signal, slug }) => ({
     id: signal.id,
     slug,
@@ -126,8 +186,24 @@ feedRouter.get("/", async (req, res) => {
     detectedAt: signal.detectedAt.toISOString(),
     receiptMetrics: signal.receiptMetricsJson,
     sparkline7d: signal.sparkline7dJson,
+    hypothesisText: signal.hypothesisText,
+    benchmarkType: signal.benchmarkType as SignalBenchmarkType | null,
+    compositeTags: signal.compositeTagsJson ?? [],
+    sectorSlugs:
+      signal.subjectType === "category"
+        ? [signal.subjectId]
+        : signal.subjectType === "asset"
+          ? (sectorSlugsByAsset.get(signal.subjectId) ?? [])
+          : signal.subjectType === "pool"
+            ? (() => {
+                const assetId = assetIdByMint.get(signal.subjectId);
+                return assetId ? (sectorSlugsByAsset.get(assetId) ?? []) : [];
+              })()
+            : [],
+    latestOutcome: latestOutcomeBySignal.get(signal.id) ?? null,
   }));
 
+  const totalGraded = gradedSignalsSet.size;
   const payload: FeedResponse = {
     ecosystemOverview: {
       solPriceUsd: solSnap?.priceUsd ?? null,
@@ -150,6 +226,15 @@ feedRouter.get("/", async (req, res) => {
       trackedPoolsCount: poolCount?.value ?? 0,
       snapshotCoverageHours: coverageHours,
       lastSyncedAt: latestRun?.finishedAt?.toISOString() ?? null,
+    },
+    marketRegime,
+    trackRecordSummary: {
+      totalGraded,
+      confirmedCount,
+      hitRatePct:
+        totalGraded > 0
+          ? Number(((confirmedCount / totalGraded) * 100).toFixed(1))
+          : null,
     },
     sectors,
     signals,

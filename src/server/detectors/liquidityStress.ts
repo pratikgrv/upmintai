@@ -140,6 +140,16 @@ export async function detectLiquidityStress(): Promise<DetectedCandidate[]> {
         { label: "Tracked Pools", value: `${poolCount}` },
       ],
       sparkline7d: volumes.slice(-7),
+      hypothesisText: `${tokenLabel} is trading ${combinedVlr.toFixed(1)}× its tracked DEX liquidity; watch whether LPs add depth to stabilize execution or whether volume cools and liquidity drops over 24h.`,
+      benchmarkType: "liquidity_retention",
+      entryMetrics: {
+        entryPriceUsd: lead.snaps[0]?.basePriceUsd ?? null,
+        entrySolPriceUsd: null,
+        entryVolume24hUsd: totalVol24h,
+        entryLiquidityUsd: totalReserve,
+        entrySectorVolume24hUsd: null,
+        recordedAt: (lead.snaps[0]?.observedAt ?? new Date()).toISOString(),
+      },
       evidence: [
         {
           metricName: "Combined 24h Volume-to-Liquidity Ratio",

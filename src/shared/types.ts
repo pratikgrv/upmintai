@@ -20,6 +20,60 @@ export interface ReceiptChip {
   value: string;
 }
 
+export type SignalBenchmarkType = "sol" | "sector_median" | "liquidity_retention";
+
+export type OutcomeWindow = "1h" | "6h" | "24h" | "7d" | "30d";
+
+export type OutcomeVerdict = "confirmed" | "mixed" | "invalidated";
+
+export interface SignalEntryMetrics {
+  entryPriceUsd: number | null;
+  entrySolPriceUsd: number | null;
+  entryVolume24hUsd: number | null;
+  entryLiquidityUsd: number | null;
+  entrySectorVolume24hUsd: number | null;
+  recordedAt: string;
+}
+
+export interface SignalOutcomeItem {
+  window: OutcomeWindow;
+  evaluatedAt: string;
+  assetReturnPct: number | null;
+  benchmarkReturnPct: number | null;
+  excessReturnPct: number | null;
+  volumePersistenceRatio: number | null;
+  liquidityRetentionPct: number | null;
+  verdict: OutcomeVerdict;
+  notes: string | null;
+}
+
+export interface MarketRegimeSummary {
+  observedAt: string;
+  totalMcapUsd: number | null;
+  totalMcapChange24hPct: number | null;
+  totalVolume24hUsd: number | null;
+  btcDominancePct: number | null;
+  ethDominancePct: number | null;
+  solDominancePct: number | null;
+  btcPriceUsd: number | null;
+  btcChange24hPct: number | null;
+  ethPriceUsd: number | null;
+  ethChange24hPct: number | null;
+  solChange24hPct: number | null;
+  solVsBtc24hPct: number | null;
+  solVsEth24hPct: number | null;
+  globalStateLabel: string;
+  globalStateSummary: string;
+  solanaStateLabel: string;
+  solanaStateSummary: string;
+  solVsBenchmarksSeries?: {
+    dates: string[];
+    solPct: number[];
+    btcPct: number[];
+    ethPct: number[];
+  };
+}
+
 export interface FeedSignalItem {
   id: number;
   slug: string;
@@ -39,6 +93,11 @@ export interface FeedSignalItem {
   detectedAt: string;
   receiptMetrics: ReceiptChip[];
   sparkline7d: number[];
+  hypothesisText?: string | null;
+  benchmarkType?: SignalBenchmarkType | null;
+  compositeTags?: string[];
+  sectorSlugs?: string[];
+  latestOutcome?: SignalOutcomeItem | null;
 }
 
 export interface SectorPulseItem {
@@ -78,6 +137,12 @@ export interface EcosystemOverview {
 
 export interface FeedResponse {
   ecosystemOverview: EcosystemOverview;
+  marketRegime: MarketRegimeSummary | null;
+  trackRecordSummary: {
+    totalGraded: number;
+    confirmedCount: number;
+    hitRatePct: number | null;
+  };
   sectors: SectorPulseItem[];
   signals: FeedSignalItem[];
 }
@@ -161,6 +226,11 @@ export interface InvestigationAIExplanation {
 
 export interface InvestigationDetail {
   signal: FeedSignalItem;
+  hypothesisText: string | null;
+  benchmarkType: SignalBenchmarkType | null;
+  compositeTags: string[];
+  entryMetrics: SignalEntryMetrics | null;
+  outcomes: SignalOutcomeItem[];
   evidence: Array<{
     metricName: string;
     observedValue: number;
@@ -182,6 +252,31 @@ export interface InvestigationDetail {
   generatedAt: string;
 }
 
+export interface TrackRecordResponse {
+  summary: {
+    totalSignals: number;
+    totalGraded: number;
+    confirmedCount: number;
+    mixedCount: number;
+    invalidatedCount: number;
+    hitRatePct: number | null;
+    avgExcessReturn24hPct: number | null;
+    avgExcessReturn7dPct: number | null;
+  };
+  byDetector: Array<{
+    detectorType: DetectorType;
+    plainLabel: string;
+    gradedCount: number;
+    confirmedCount: number;
+    hitRatePct: number | null;
+    avgExcessReturn24hPct: number | null;
+  }>;
+  items: Array<{
+    signal: FeedSignalItem;
+    outcomes: SignalOutcomeItem[];
+  }>;
+}
+
 export interface ReportDetail {
   reportDate: string;
   headline: string;
@@ -200,6 +295,21 @@ export interface ReportDetail {
     linkedSignalIds: number[];
   }>;
   linkedSignals: FeedSignalItem[];
+  trackRecordCheckIn?: {
+    totalGraded: number;
+    confirmedCount: number;
+    mixedCount: number;
+    invalidatedCount: number;
+    recentOutcomes: Array<{
+      slug: string;
+      title: string;
+      plainLabel: string;
+      window: OutcomeWindow;
+      verdict: OutcomeVerdict;
+      excessReturnPct: number | null;
+      liquidityRetentionPct: number | null;
+    }>;
+  };
   generatedAt: string;
 }
 

@@ -8,6 +8,8 @@ import type {
   InvestigationMethodology,
   QualityTag,
   ReceiptChip,
+  SignalBenchmarkType,
+  SignalEntryMetrics,
 } from "../../shared/types.js";
 
 export interface DetectedCandidate {
@@ -25,6 +27,9 @@ export interface DetectedCandidate {
   baselineWindow: string;
   receiptMetrics: ReceiptChip[];
   sparkline7d: number[];
+  hypothesisText: string;
+  benchmarkType: SignalBenchmarkType;
+  entryMetrics: SignalEntryMetrics;
   evidence: Array<{
     metricName: string;
     observedValue: number;
@@ -131,6 +136,16 @@ export async function detectVolumeAnomalies(): Promise<DetectedCandidate[]> {
         },
       ],
       sparkline7d: volumes.slice(-7),
+      hypothesisText: `If ${asset.symbol.toUpperCase()} volume (${ratio7d.toFixed(1)}× normal) reflects sustained accumulation rather than a one-off spike, it should outperform SOL and hold above 1.2× baseline volume over 24h–7d.`,
+      benchmarkType: "sol",
+      entryMetrics: {
+        entryPriceUsd: latest.priceUsd ?? null,
+        entrySolPriceUsd: null,
+        entryVolume24hUsd: currentVol,
+        entryLiquidityUsd: null,
+        entrySectorVolume24hUsd: null,
+        recordedAt: latest.observedAt.toISOString(),
+      },
       evidence: [
         {
           metricName: "24h Trading Volume (USD)",
