@@ -11,11 +11,13 @@
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/server/detectors/stats.test.ts",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "ingest": "tsx src/jobs/ingest.ts",
     "analyze": "tsx src/jobs/analyze.ts",
+    "evaluate": "tsx src/jobs/evaluate.ts",
     "report": "tsx src/jobs/report.ts"
   },
   "dependencies": {

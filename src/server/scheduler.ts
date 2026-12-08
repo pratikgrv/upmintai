@@ -1,6 +1,8 @@
 import { ingestSolanaAssets } from "./ingestion/assets.js";
+import { ingestMacroRegime } from "./ingestion/macro.js";
 import { ingestSolanaPools } from "./ingestion/pools.js";
 import { runDetectorsAndInvestigations } from "./detectors/runner.js";
+import { evaluateSignalOutcomes } from "./detectors/outcomeEvaluator.js";
 import { generateAndSaveDailyReport } from "./reports/dailyReport.js";
 
 let isPipelineRunning = false;
@@ -15,11 +17,13 @@ async function runCycle() {
   isPipelineRunning = true;
   try {
     console.log("[scheduler] Starting scheduled ingest + analyze cycle...");
+    const macro = await ingestMacroRegime();
     const assets = await ingestSolanaAssets();
     const pools = await ingestSolanaPools();
     const analysis = await runDetectorsAndInvestigations();
+    const outcomes = await evaluateSignalOutcomes();
     console.log(
-      `[scheduler] Cycle done: ${assets.snapshotsWritten} asset snaps, ${pools.snapshotsWritten} pool snaps, ${analysis.signalsCreated} signals.`,
+      `[scheduler] Cycle done (${macro.solanaStateLabel}): ${assets.snapshotsWritten} asset snaps, ${pools.snapshotsWritten} pool snaps, ${analysis.investigationsUpserted} active signals, ${outcomes.outcomesRecorded} outcomes graded.`,
     );
 
     const today = new Date().toISOString().slice(0, 10);

@@ -7,7 +7,7 @@ async function main() {
     console.log("[analyze] Running deterministic Solana detectors...");
     const res = await runDetectorsAndInvestigations();
     console.log(
-      `[analyze] Complete. Signals created: ${res.signalsCreated}, investigations: ${res.investigationsCreated}`,
+      `[analyze] Complete. Created: ${res.signalsCreated}, updated: ${res.signalsUpdated}, investigations: ${res.investigationsUpserted}`,
     );
   } catch (err) {
     console.error("[analyze] Failed:", err);

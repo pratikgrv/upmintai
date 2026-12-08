@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { formatTimeAgo } from "../lib/api";
 
 interface LayoutProps {
-  activeTab: "feed" | "report";
+  activeTab: "feed" | "report" | "track-record";
   lastSyncedAt?: string | null;
   onNavigate: (to: string) => void;
   children: ReactNode;
@@ -26,7 +26,7 @@ export function Layout({
             >
               upmintai{" "}
               <span className="text-xs font-normal text-stone-500">
-                by Long Tail
+                Solana Intelligence
               </span>
             </button>
             <nav className="flex items-center gap-1.5 text-sm">
@@ -51,6 +51,17 @@ export function Layout({
                 }`}
               >
                 Today’s Brief
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("/track-record")}
+                className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                  activeTab === "track-record"
+                    ? "bg-stone-900 text-white"
+                    : "text-stone-600 hover:bg-stone-100"
+                }`}
+              >
+                Track Record
               </button>
             </nav>
           </div>
