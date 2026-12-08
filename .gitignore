@@ -19,3 +19,7 @@ Thumbs.db
 .agent/
 .agents/
 skills-lock.json
+.superstack/
+code-review-upmintai.html
+idea-shortlist-*.html
+validation-report-upmintai.html
