@@ -56,6 +56,9 @@ jobs:
       - name: Run deterministic detectors and AI explanations
         run: pnpm analyze
 
+      - name: Evaluate signal outcomes
+        run: pnpm evaluate
+
       - name: Generate Daily Brief (00:00-00:35 UTC or manual trigger)
         run: |
           HOUR_UTC=$(date -u +%H)

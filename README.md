@@ -34,10 +34,11 @@ upmintai continuously ingests Solana ecosystem token, category, and DEX pool dat
    pnpm db:push
    ```
 
-4. **Ingest live Solana data + 30d history, run detectors, and generate today's brief:**
+4. **Ingest live Solana data + 30d history, run detectors, grade outcomes, and generate today's brief:**
    ```bash
    pnpm ingest --backfill
    pnpm analyze
+   pnpm evaluate
    pnpm report
    ```
 
